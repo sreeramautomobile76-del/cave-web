@@ -14,7 +14,7 @@
     This is a placeholder for base href that will be replaced by the value of
     the `--base-href` argument provided to `flutter build`.
   -->
-  <base href="/">
+  <base href="/cave-web/">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
@@ -53,10 +53,60 @@
   </div>
   <script>
     // Remove the loading splash once Flutter paints its first frame.
+    var caveFirstFrame = false;
     window.addEventListener('flutter-first-frame', function () {
+      caveFirstFrame = true;
       var el = document.getElementById('loading');
       if (el) el.remove();
     });
+    // v1.3.16: purana Flutter service worker / cache iPhone par stale
+    // main.dart.js pakad kar Opening par atka deta tha. Flutter ka
+    // apna SW ab deprecated hai, isliye purani registration aur
+    // cache saaf karo (push-scope wala alag SW chhodo). Kuch saaf
+    // hua ho to ek baar reload, taaki nayi files hi chalein.
+    (async function () {
+      try {
+        var cleaned = false;
+        if ('serviceWorker' in navigator) {
+          var regs = await navigator.serviceWorker.getRegistrations();
+          for (var i = 0; i < regs.length; i++) {
+            if (regs[i].scope.indexOf('push-scope') === -1) {
+              await regs[i].unregister();
+              cleaned = true;
+            }
+          }
+        }
+        if (window.caches) {
+          var keys = await caches.keys();
+          for (var j = 0; j < keys.length; j++) {
+            await caches.delete(keys[j]);
+            cleaned = true;
+          }
+        }
+        if (cleaned && !sessionStorage.getItem('cave-cache-cleaned')) {
+          sessionStorage.setItem('cave-cache-cleaned', '1');
+          location.reload();
+        }
+      } catch (e) {}
+    })();
+    // Watchdog: 15 second me app na khule to Reload button dikhao,
+    // taaki user Opening par atka na rahe.
+    setTimeout(function () {
+      if (caveFirstFrame) return;
+      var el = document.getElementById('loading');
+      if (!el || document.getElementById('cave-reload')) return;
+      var btn = document.createElement('button');
+      btn.id = 'cave-reload';
+      btn.textContent = 'Reload';
+      btn.style.cssText = 'margin-top:18px;padding:12px 34px;font-size:16px;' +
+        'font-weight:700;border:0;border-radius:12px;background:#ffffff;' +
+        'color:#123B72;';
+      btn.onclick = function () {
+        try { sessionStorage.removeItem('cave-cache-cleaned'); } catch (e) {}
+        location.reload();
+      };
+      el.appendChild(btn);
+    }, 15000);
   </script>
   <script src="push.js"></script>
   <script src="flutter_bootstrap.js" async></script>
